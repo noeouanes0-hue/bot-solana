@@ -1,0 +1,27 @@
+name: Scan des wallets
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scan.mjs, .github/workflows/scan.yml]
+permissions:
+  contents: write
+concurrency: scan
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: git fetch origin data && git show FETCH_HEAD:wallets.json > wallets.json && git show FETCH_HEAD:seen.json > seen.json || echo "premier scan"
+      - run: node scan.mjs
+      - name: Enregistrer dans la branche data
+        run: |
+          mkdir /tmp/d && cp wallets.json seen.json /tmp/d && cd /tmp/d
+          git init -q -b data && git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Scan des wallets"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data
