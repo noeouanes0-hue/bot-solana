@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Piste</title>
+<meta name="description" content="Recherche en sources ouvertes à partir d’une seule information.">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Piste">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f4f5f2" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#15191a" media="(prefers-color-scheme:dark)">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https: 'self'; img-src https: data: blob: 'self'; object-src 'none'; base-uri 'none'">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view" tabindex="-1"></main>
+<nav aria-label="Navigation">
+  <a href="#/" data-tab="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>Chercher</a>
+  <a href="#/tools" data-tab="tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM8.5 7l1.5-3h4l1.500 3"/><circle cx="12" cy="13" r="3.200"/></svg>Analyser</a>
+  <a href="#/case" data-tab="case"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 6h6l2 2.500h9V19h-17z"/></svg>Dossiers</a>
+</nav>
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
