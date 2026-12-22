@@ -36,6 +36,7 @@ a{color:inherit;display:inline-block;padding:10px 0}
 <section id="conf" hidden><h1>Réglages</h1><button class="row" id="auto" role="switch"><span><b>Pilote automatique</b><small>Mise uniquement sur une stratégie du Labo qui a fait ses preuves</small></span><span class="sc" id="ao" style="width:58px"></span></button><div id="man"><div class="seg" id="pre"><button data-v="p">Prudent</button><button data-v="n">Normal</button><button data-v="a">Agressif</button></div><div id="sets"></div></div>
 <button class="out wide" id="reset">Remettre à zéro</button><p class="note">Argent fictif uniquement : l'app n'est reliée à aucun portefeuille. Frais et glissement sont estimés et déduits de chaque trade. Le bot ne tourne que lorsque cette page est ouverte à l'écran.</p><p class="mut" id="ver" style="margin-top:12px"></p></section>
 </main><nav><button data-t="bot">Bot</button><button data-t="radar">Radar</button><button data-t="labo">Labo</button><button data-t="res">Trades</button><button data-t="conf">Réglages</button></nav>
+<script>addEventListener("error",e=>{const s=document.getElementById("stat");if(s&&e.message)s.textContent="Erreur de l'app : "+e.message+" (ligne "+e.lineno+"). Envoie une capture de ce message."});</script>
 <script>{
 const $=i=>document.getElementById(i),cap=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),MIN=6e4,CAP=1000,FEE=.01;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`),n=(x,d=2)=>x.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}),sg=x=>x<0?"−":"+",cl=x=>x<0?"dn":"up";
@@ -77,7 +78,7 @@ function step(B,m,now,day,c){
  for(const a in B.cool)if(B.cool[a]<now)delete B.cool[a];
  if(B.sh||now-(B.eq.at(-1)?.[0]||0)<2900)return;B.eq.push([now,Math.round(equity(B,m)*100)/100]);if(B.eq.length>600)B.eq=B.eq.filter((_,i)=>i%2||i>400)}
 /* Cours réels : API publique DexScreener */
-const API="https://api.dexscreener.com",get=async u=>{const a=new AbortController,x=setTimeout(()=>a.abort(),9e3);try{const r=await fetch(API+u,{signal:a.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(x)}};
+let gErr=null;const API="https://api.dexscreener.com",get=async u=>{const a=new AbortController,x=setTimeout(()=>a.abort(),9e3);try{const r=await fetch(API+u,{signal:a.signal});if(!r.ok)throw Error(r.status);return await r.json()}catch(e){gErr=e;throw e}finally{clearTimeout(x)}};
 /* Contrôle du contrat, lu sur la blockchain. Sans réponse, pas d'achat. */
 let secB=false;const SEC=new Map,RPC=["https://solana-rpc.publicnode.com"];
 async function secure(ids){if(secB)return;const L=ids.filter(a=>!(SEC.get(a)?.[1]>Date.now())).slice(0,20);if(!L.length)return;secB=true;/* 10 comptes au plus par requête */try{await Promise.all([L.slice(0,10),L.slice(10)].filter(x=>x.length).map(check))}finally{secB=false}}
@@ -154,7 +155,7 @@ async function pull(){if(busy||Date.now()<next)return;busy=true;const t0=Date.no
  for(const t of out.values()){if(G.all&&t.v5<1e3&&!hold.has(t.a)&&!(byId.get(t.pair)?.n>=5)){LOW.set(t.a,Date.now()+3*MIN);out.delete(t.a);continue}const x=byId.get(t.pair);if(x){link(t,x);live(t,x,Date.now())}}uni=uni.filter(okA);
  M.live=out;for(const[a,t]of out){(H.live[a]||=[]).push(t.p);if(H.live[a].length>600)H.live[a].shift()}
  err="";last=Date.now();tick("live",out,last,new Date().toDateString());fails=0;next=t0+2900;if(np++%5===0)save()}
- catch(e){fails++;next=Date.now()+Math.min(3e4,3e3*2**fails);err="Cours réels inaccessibles ici. Vérifie ta connexion.";}
+ catch(e){if(e?.message==="vide"&&gErr)e=gErr;fails++;next=Date.now()+Math.min(3e4,3e3*2**fails);err=`Cours réels inaccessibles : ${e?.name==="AbortError"?"le service met trop de temps à répondre":e?.message==="429"?"trop de demandes depuis ta connexion, nouvel essai automatique":!navigator.onLine?"pas de connexion internet":"le service refuse ou ne répond pas ("+String(e?.message||e).slice(0,60)+")"}. Essai ${fails}.`;}
  busy=false;draw()}
 /* Affichage */
 const html=(i,h)=>{const e=$(i);if(e._h!==h)e.innerHTML=e._h=h};let down=0;addEventListener("pointerdown",()=>down=Date.now(),true);addEventListener("click",()=>setTimeout(()=>down=0),true);
@@ -205,7 +206,7 @@ let dr=0,c4=0;setInterval(()=>{if(document.hidden)return;pull();const n=Date.now
 document.addEventListener("visibilitychange",()=>{if(document.hidden){save();wsStop();wcStop()}else next=0});
 addEventListener("pagehide",save);
 /* Mise à jour automatique : à changer en même temps que version.txt */
-const VER="6";$("ver").textContent="Version "+VER;
+const VER="7";$("ver").textContent="Version "+VER;
 async function fresh(){if(document.hidden)return;try{const q=await fetch("version.txt?"+Date.now(),{cache:"no-store"}),v=(await q.text()).trim();if(!q.ok||!/^\d{1,6}$/.test(v)||+v<=+VER||location.search==="?v="+v)return;save();await fetch(location.pathname,{cache:"reload"}).catch(()=>{});location.replace(location.pathname+"?v="+v)}catch{}}
 fresh();setInterval(fresh,3e5);document.addEventListener("visibilitychange",fresh);
 
