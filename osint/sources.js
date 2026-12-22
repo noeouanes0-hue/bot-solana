@@ -85,15 +85,14 @@ export const SOURCES = {
       return j && { url: 'https://keybase.io/' + u, rows: [['Nom', j.profile?.full_name, 'name'], ['Bio', j.profile?.bio], ['Ville affichée', j.profile?.location],
         ...(j.proofs_summary?.all || []).map(p => ['Compte vérifié ' + p.proof_type, p.nametag, p.proof_type === 'dns' || p.proof_type === 'generic_web_site' ? 'domain' : 'username'])] };
     } },
-    { name: 'Hacker News', run: async u => { const j = await getJSON(`https://hacker-news.firebaseio.com/v0/user/${e(u)}.json`); return j && { url: 'https://news.ycombinator.com/user?id=' + e(u), rows: [['À propos', strip(j.about)], ['Karma', num(j.karma)], ['Inscrit le', date(j.created * 1000)]] }; } },
+    { name: 'Hacker News', run: async u => { const j = await getJSON(`https://hacker-news.firebaseio.com/v0/user/${e(u)}.json`, { none: [400] }); return j && { url: 'https://news.ycombinator.com/user?id=' + e(u), rows: [['À propos', strip(j.about)], ['Karma', num(j.karma)], ['Inscrit le', date(j.created * 1000)]] }; } },
     { name: 'DEV', run: async u => { const j = await getJSON('https://dev.to/api/users/by_username?url=' + e(u)); return j && { url: 'https://dev.to/' + e(u), img: j.profile_image, rows: [['Nom', j.name, 'name'], ['Bio', j.summary], ['Ville affichée', j.location], ['GitHub', j.github_username, 'username'], ['X', j.twitter_username, 'username'], ['Site', j.website_url, 'url'], ['Inscrit le', j.joined_at]] }; } },
-    { name: 'Chess.com', run: async u => { const j = await getJSON('https://api.chess.com/pub/player/' + e(u.toLowerCase())); return j && { url: j.url, img: j.avatar, rows: [['Nom', j.name, 'name'], ['Pays', j.country?.split('/').pop()], ['Inscrit le', date(j.joined * 1000)], ['Dernière connexion', date(j.last_online * 1000)]] }; } },
     { name: 'Lichess', run: async u => { const j = await getJSON('https://lichess.org/api/user/' + e(u)); return j && !j.disabled ? { url: j.url || 'https://lichess.org/@/' + e(u), rows: [['Nom', j.profile?.realName, 'name'], ['Bio', j.profile?.bio], ['Parties', num(j.count?.all)], ['Inscrit le', date(j.createdAt)], ['Dernière connexion', date(j.seenAt)]] } : null; } },
   ],
   name: [wikipedia, registry,
-    { name: 'GitHub', run: async q => { const j = await getJSON(`https://api.github.com/search/users?per_page=6&q=${e(`"${q}" in:name`)}`); return j?.items?.length ? { url: `https://github.com/search?type=users&q=${e(q)}`, note: 'Comptes affichant ce nom. Un homonyme est possible.', rows: [['Comptes', j.items.map(i => i.login), 'username']] } : null; } },
+    { name: 'GitHub', run: async q => { const j = await getJSON(`https://api.github.com/search/users?per_page=6&q=${e(`"${q}" in:name type:user`)}`); return j?.items?.length ? { url: `https://github.com/search?type=users&q=${e(q)}`, note: 'Comptes affichant ce nom. Un homonyme est possible.', rows: [['Comptes', j.items.map(i => i.login), 'username']] } : null; } },
     { name: 'Publications scientifiques', run: async q => {
-      const j = await getJSON(`https://api.openalex.org/authors?per-page=5&search=${e(q)}`);
+      const j = await getJSON(`https://api.openalex.org/authors?per-page=5&filter=display_name.search:${e(q.replace(/[,|:!]/g, ' '))}`);
       return j?.results?.length ? { url: `https://openalex.org/authors?search=${e(q)}`, note: 'Un homonyme est possible.', rows: j.results.flatMap(a => [[a.display_name, `${num(a.works_count)} publications${a.last_known_institutions?.[0] ? ', ' + a.last_known_institutions[0].display_name : ''}`], ['ORCID', a.orcid?.split('/').pop(), 'orcid']]) } : null;
     } }],
   company: [registry, wikipedia],
@@ -112,7 +111,7 @@ export const SOURCES = {
       return b?.length ? { url: 'https://haveibeenpwned.com/account/' + e(m), note: 'L’adresse figure dans ces fuites. Si c’est la tienne, change les mots de passe concernés.', rows: [['Nombre', b.length], ['Services', b]] } : null;
     } },
     { name: 'Gravatar', run: async m => { const j = await getJSON('https://api.gravatar.com/v3/profiles/' + await digest('SHA-256', m)); return j && { url: j.profile_url, img: j.avatar_url, rows: [['Nom', j.display_name], ['Ville affichée', j.location], ['Métier', j.job_title], ['Bio', j.description], ...(j.verified_accounts || []).map(a => [a.service_label, a.url, 'url'])] }; } },
-    { name: 'Compte GitHub', run: async m => { const j = await getJSON(`https://api.github.com/search/users?q=${e(m + ' in:email')}`); return j?.items?.length ? { url: j.items[0].html_url, img: j.items[0].avatar_url, rows: [['Comptes', j.items.slice(0, 5).map(i => i.login), 'username']] } : null; } },
+    { name: 'Compte GitHub', run: async m => { const j = await getJSON(`https://api.github.com/search/users?q=${e(`"${m}" in:email type:user`)}`); return j?.items?.length ? { url: j.items[0].html_url, img: j.items[0].avatar_url, rows: [['Comptes', j.items.slice(0, 5).map(i => i.login), 'username']] } : null; } },
   ],
   phone: [{ name: 'Numéro', local: true, run: async s => {
     const p = phone(s);
@@ -141,10 +140,6 @@ export const SOURCES = {
       const s = [...new Set((j || []).flatMap(c => c.name_value.toLowerCase().split('\n')).filter(x => !x.includes('*') && !x.includes('@')))].sort();
       return s.length ? { url: 'https://crt.sh/?q=' + e(rootDomain(d)), note: 'Vus dans les certificats publics.', rows: [['Nombre', s.length], ['Noms', s, 'domain']] } : null;
     } },
-    { name: 'Analyses urlscan', run: async d => {
-      const j = await getJSON(`https://urlscan.io/api/v1/search/?size=20&q=${e('page.domain:' + d)}`), r = j?.results;
-      return r?.length ? { url: r[0].result, rows: [['Dernière analyse', date(r[0].task.time)], ['Titre', r[0].page.title], ['Serveur', r[0].page.server], ['Pays', r[0].page.country], ['Hébergeur', r[0].page.asnname], ['IP vues', [...new Set(r.map(x => x.page.ip).filter(Boolean))], 'ip']] } : null;
-    } },
   ],
   ip: [
     { name: 'Localisation', run: async ip => {
@@ -170,9 +165,8 @@ export const SOURCES = {
     { name: 'Vidéo', only: u => /tiktok\.com\/.*video|youtube\.com|youtu\.be/.test(u), run: async u => {
       const v = urlInfo(u).video;
       const j = await getJSON(/tiktok/.test(u) ? 'https://www.tiktok.com/oembed?url=' + e(u) : 'https://www.youtube.com/oembed?format=json&url=' + e('https://www.youtube.com/watch?v=' + v), { none: [400, 401] });
-      return j && !j.error ? { url: u, rows: [['Titre', j.title], ['Auteur', j.author_name], ['Compte', j.author_url?.split('/').pop().replace('@', ''), 'username']] } : null;
+      return j?.title || j?.author_name ? { url: u, rows: [['Titre', j.title], ['Auteur', j.author_name], ['Compte', j.author_url?.split('/').pop().replace('@', ''), 'username']] } : null;
     } },
-    { name: 'Analyses urlscan', run: async u => { const r = (await getJSON(`https://urlscan.io/api/v1/search/?size=5&q=${e(`page.url:"${u.replace(/["\\]/g, '')}"`)}`))?.results; return r?.length ? { url: r[0].result, rows: [['Dernière analyse', date(r[0].task.time)], ['Titre', r[0].page.title], ['Adresse finale', r[0].page.url], ['IP', r[0].page.ip, 'ip']] } : null; } },
   ],
   sol: [
     { name: 'Compte', run: async a => {
@@ -225,7 +219,7 @@ async function market(chain, a) {
 // Sites qui ne répondent pas aux applications : liens préremplis à ouvrir soi-même.
 const g = q => 'https://www.google.com/search?q=' + e(q);
 const web = q => [['Google', g(q)], ['Bing', 'https://www.bing.com/search?q=' + e(q)], ['DuckDuckGo', 'https://duckduckgo.com/?q=' + e(q)]];
-const PROFILES = { Instagram: 'instagram.com/{}', TikTok: 'www.tiktok.com/@{}', X: 'x.com/{}', Snapchat: 'www.snapchat.com/add/{}', YouTube: 'www.youtube.com/@{}', Facebook: 'www.facebook.com/{}', Threads: 'www.threads.com/@{}', Telegram: 't.me/{}', Twitch: 'www.twitch.tv/{}', Reddit: 'www.reddit.com/user/{}', LinkedIn: 'www.linkedin.com/in/{}', Pinterest: 'www.pinterest.com/{}', Steam: 'steamcommunity.com/id/{}', Roblox: 'www.roblox.com/search/users?keyword={}', Spotify: 'open.spotify.com/user/{}', SoundCloud: 'soundcloud.com/{}', Medium: 'medium.com/@{}', Linktree: 'linktr.ee/{}', Kick: 'kick.com/{}', Tumblr: 'www.tumblr.com/{}', Flickr: 'www.flickr.com/people/{}', Behance: 'www.behance.net/{}', Dribbble: 'dribbble.com/{}', Vimeo: 'vimeo.com/{}', Patreon: 'www.patreon.com/{}', 'Ko-fi': 'ko-fi.com/{}', Letterboxd: 'letterboxd.com/{}', 'Last.fm': 'www.last.fm/user/{}', Duolingo: 'www.duolingo.com/profile/{}', 'Product Hunt': 'www.producthunt.com/@{}', npm: 'www.npmjs.com/~{}', 'Docker Hub': 'hub.docker.com/u/{}', Replit: 'replit.com/@{}', Kaggle: 'www.kaggle.com/{}', 'Hugging Face': 'huggingface.co/{}', VK: 'vk.com/{}' };
+const PROFILES = { Instagram: 'instagram.com/{}', TikTok: 'www.tiktok.com/@{}', X: 'x.com/{}', Snapchat: 'www.snapchat.com/add/{}', YouTube: 'www.youtube.com/@{}', Facebook: 'www.facebook.com/{}', Threads: 'www.threads.com/@{}', Telegram: 't.me/{}', Twitch: 'www.twitch.tv/{}', Reddit: 'www.reddit.com/user/{}', LinkedIn: 'www.linkedin.com/in/{}', Pinterest: 'www.pinterest.com/{}', Steam: 'steamcommunity.com/id/{}', Roblox: 'www.roblox.com/search/users?keyword={}', Spotify: 'open.spotify.com/user/{}', SoundCloud: 'soundcloud.com/{}', Medium: 'medium.com/@{}', Linktree: 'linktr.ee/{}', Kick: 'kick.com/{}', 'Chess.com': 'www.chess.com/member/{}', Tumblr: 'www.tumblr.com/{}', Flickr: 'www.flickr.com/people/{}', Behance: 'www.behance.net/{}', Dribbble: 'dribbble.com/{}', Vimeo: 'vimeo.com/{}', Patreon: 'www.patreon.com/{}', 'Ko-fi': 'ko-fi.com/{}', Letterboxd: 'letterboxd.com/{}', 'Last.fm': 'www.last.fm/user/{}', Duolingo: 'www.duolingo.com/profile/{}', 'Product Hunt': 'www.producthunt.com/@{}', npm: 'www.npmjs.com/~{}', 'Docker Hub': 'hub.docker.com/u/{}', Replit: 'replit.com/@{}', Kaggle: 'www.kaggle.com/{}', 'Hugging Face': 'huggingface.co/{}', VK: 'vk.com/{}' };
 export function links(type, v) {
   const q = `"${v}"`;
   switch (type) {
@@ -234,7 +228,7 @@ export function links(type, v) {
     case 'company': return [...web(q), ['Pappers', 'https://www.pappers.fr/recherche?q=' + e(v)], ['BODACC', 'https://www.bodacc.fr/pages/annonces-commerciales/?q=' + e(v)], ['OpenCorporates', 'https://opencorporates.com/companies?q=' + e(v)], ['Sanctions (OpenSanctions)', 'https://www.opensanctions.org/search/?q=' + e(v)], ['Marques (INPI)', 'https://data.inpi.fr/search?q=' + e(v)]];
     case 'email': return [...web(q), ['Have I Been Pwned', 'https://haveibeenpwned.com/account/' + e(v)], ['Google, documents', g(`${q} filetype:pdf`)], ['Clé PGP', 'https://keys.openpgp.org/search?q=' + e(v)]];
     case 'phone': { const p = phone(v), all = [...new Set([p.e164, p.national, p.national.replace(/\s/g, '')])].map(x => `"${x}"`).join(' OR '); return [...web(all), ['Avis de spam (Tellows)', 'https://www.tellows.fr/num/' + e(p.cc === '33' ? p.national.replace(/\s/g, '') : p.e164)], ['Tranche ARCEP', 'https://www.arcep.fr/demarches-et-services/professionnels/base-numerotation.html']]; }
-    case 'domain': return [['Archives du site', `https://web.archive.org/web/*/${v}`], ['VirusTotal', 'https://www.virustotal.com/gui/domain/' + e(v)], ['Technologies', 'https://builtwith.com/' + e(v)], ['Certificat', 'https://www.ssllabs.com/ssltest/analyze.html?hideResults=on&d=' + e(v)], ['En-têtes de sécurité', 'https://securityheaders.com/?hide=on&q=' + e(v)], ['Pages indexées', g('site:' + v)], ['Documents publics', g(`site:${v} filetype:pdf OR filetype:xlsx OR filetype:docx`)], ['Shodan', 'https://www.shodan.io/search?query=' + e('hostname:' + v)]];
+    case 'domain': return [['Archives du site', `https://web.archive.org/web/*/${v}`], ['VirusTotal', 'https://www.virustotal.com/gui/domain/' + e(v)], ['Captures et analyses (urlscan)', 'https://urlscan.io/search/#' + e('page.domain:' + v)], ['Technologies', 'https://builtwith.com/' + e(v)], ['Certificat', 'https://www.ssllabs.com/ssltest/analyze.html?hideResults=on&d=' + e(v)], ['En-têtes de sécurité', 'https://securityheaders.com/?hide=on&q=' + e(v)], ['Pages indexées', g('site:' + v)], ['Documents publics', g(`site:${v} filetype:pdf OR filetype:xlsx OR filetype:docx`)], ['Shodan', 'https://www.shodan.io/search?query=' + e('hostname:' + v)]];
     case 'ip': return [['Signalements (AbuseIPDB)', 'https://www.abuseipdb.com/check/' + e(v)], ['VirusTotal', 'https://www.virustotal.com/gui/ip-address/' + e(v)], ['GreyNoise', 'https://viz.greynoise.io/ip/' + e(v)], ['Censys', 'https://search.censys.io/hosts/' + e(v)], ['Shodan', 'https://www.shodan.io/host/' + e(v)]];
     case 'url': return [['Archives', `https://web.archive.org/web/*/${v}`], ['Archive.today', 'https://archive.ph/' + v], ['Analyser le lien', 'https://urlscan.io/'], ['VirusTotal', 'https://www.virustotal.com/gui/search/' + e(e(v))], ['Google', g(q)]];
     case 'sol': return [['Solscan', 'https://solscan.io/account/' + v], ['Rugcheck', 'https://rugcheck.xyz/tokens/' + v], ['GMGN', 'https://gmgn.ai/sol/address/' + v], ['Google', g(q)]];

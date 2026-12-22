@@ -117,7 +117,7 @@ function results(type, value) {
   const l = links(type, value);
   return [h('div', { class: 'what' + (value.length > 34 ? ' long' : '') }, value),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Type d’information' }, alts.map(a => h('button', { 'aria-pressed': String(a.type === type), onclick: () => go(a.type, a.value) }, TYPES[a.type]))),
-    h('div', { class: 'bar' }, bar), state, found, none, badBox,
+    h('div', { class: 'bar' }, bar), state, type === 'username' && h('p', { class: 'mute' }, 'Un même pseudo peut appartenir à des personnes différentes. Compare photo, bio et dates.'), found, none, badBox,
     l.length ? [h('h2', {}, 'À ouvrir toi-même'), h('p', { class: 'mute' }, type === 'username' ? 'Ces sites bloquent les vérifications automatiques. Le lien ne prouve pas que le compte existe, ni qu’il appartient à la même personne.' : 'La recherche est déjà remplie.'),
       h('div', { class: 'list' }, l.map(([n, u]) => out(u, n)))] : null];
 }
