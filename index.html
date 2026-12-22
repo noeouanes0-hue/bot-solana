@@ -26,6 +26,7 @@ a{color:inherit;display:inline-block;padding:10px 0}
 </style></head><body><main>
 <section id="bot"><small id="lab"></small><div class="big" id="eq"></div><div id="pl"></div><svg id="curve" height="150" role="img" aria-label="Évolution du capital" style="margin-top:12px"></svg>
 <button class="go" id="run"></button><div class="note" id="stat" role="status"></div>
+<button class="row" id="full" role="switch"><span><b>Tous les coins en direct</b><small id="fx"></small></span><span class="sc" id="fo" style="width:58px"></span></button>
 <h3>Positions ouvertes</h3><div id="pos"></div><button class="out wide" id="all">Tout vendre</button><h3>Journal du bot</h3><div id="log"></div></section>
 <section id="radar" hidden><h1>Radar</h1><p class="mut" style="margin-top:6px">Zone grise : volume qui accélère et acheteurs majoritaires.</p><svg id="map" height="300" role="img" aria-label="Accélération du volume et part des acheteurs" style="margin-top:12px"></svg><div id="det"></div><div id="toks" style="margin-top:14px"></div></section>
 <section id="labo" hidden><h1>Labo</h1><p class="mut" style="margin-top:6px">24 stratégies jouées à blanc sur les mêmes cours. Le trait montre le gain moyen par trade, la barre sa marge d'erreur.</p><p class="note" id="lst"></p><div id="lrows" style="margin-top:12px"></div></section>
@@ -48,7 +49,7 @@ const act=()=>{const i=G.ch[G.src];if(!G.auto||i<0)return G.cfg;const q=stat(G.s
 function elect(src){const L=G.sh[src].map(stat),i=G.ch[src];if(i>=0&&L[i].keep>0)return;let b=-1;L.forEach((q,j)=>{if(q.N>=NEED&&q.lo>0&&(b<0||q.lo>L[b].lo))b=j});if(b!==i){G.ch[src]=b;say(G[src],Date.now(),b<0?"Stratégie retirée : elle ne gagne plus assez. Retour à l'observation.":`Stratégie retenue : ${V[b].n}.`)}}
 function tick(src,m,now,day){for(const t of m.values())t.sc=score(t);let ch=0;G.sh[src].forEach((B,i)=>{const a=B.r.length,z=B.k;step(B,m,now,day,V[i]);if(B.k!==z||B.r.length!==a)ch=1});if(ch)elect(src);step(G[src],m,now,day,act())}
 const book=()=>({cash:CAP,pos:[],tr:[],log:[],eq:[],cool:{},sig:{},pause:0,on:false,day:"",d0:CAP});
-let G={src:"live",cfg:{...PRE.p},live:book(),auto:true,sh:{live:lab()},ch:{live:-1}},tab="bot",sel=null,err="",last=0;
+let G={src:"live",cfg:{...PRE.p},live:book(),auto:true,sh:{live:lab()},ch:{live:-1},all:false},tab="bot",sel=null,err="",last=0;
 try{const x=JSON.parse(localStorage.getItem("solbot-1"));if(x)G={...G,...x,cfg:{...PRE.n,...x.cfg},src:"live"};delete G.demo;delete G.mk;delete G.sh.demo;delete G.ch.demo}catch{}
 const save=()=>{try{localStorage.setItem("solbot-1",JSON.stringify(G))}catch{}};
 const M={live:new Map},H={live:{}};
@@ -71,7 +72,7 @@ function step(B,m,now,day,c){
  if(B.on&&!(B.pause>now)&&(B.sh||!G.auto||G.ch.live>=0)&&Object.keys(sg0).length)for(const[t,s]of[...m.values()].map(t=>[t,t.sc||score(t)]).sort((a,b)=>b[1].v-a[1].v)){if(s.v<c.score||B.pos.length>=c.max)break;if(why(t,s,B,now,c)||!(sg0[t.a]>=2))continue;const d=B.sh?Math.min(40,t.liq*.01):Math.min(B.cash,E*c.size/100,t.liq*.01);if(d<5)continue;
   B.cash-=d;B.pos.push({a:t.a,s:t.s,q:buyQ(d,t),cost:d,p0:t.p,hi:t.p,t:now,seen:now,liq:t.liq,last:{p:t.p,liq:t.liq},x:{sl:c.sl,arm:c.arm,trail:c.trail,hold:c.hold,tp:c.tp}});say(B,now,`Acheté ${t.s} pour ${usd(d)}. Score ${s.v}, volume ×${n(s.acc,1)}, ${n(s.bp*100,0)} % d'acheteurs.`)}
  for(const a in B.cool)if(B.cool[a]<now)delete B.cool[a];
- if(B.sh)return;B.eq.push([now,Math.round(equity(B,m)*100)/100]);if(B.eq.length>600)B.eq=B.eq.filter((_,i)=>i%2||i>400)}
+ if(B.sh||now-(B.eq.at(-1)?.[0]||0)<2900)return;B.eq.push([now,Math.round(equity(B,m)*100)/100]);if(B.eq.length>600)B.eq=B.eq.filter((_,i)=>i%2||i>400)}
 /* Cours réels : API publique DexScreener */
 const API="https://api.dexscreener.com",get=async u=>{const a=new AbortController,x=setTimeout(()=>a.abort(),9e3);try{const r=await fetch(API+u,{signal:a.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(x)}};
 /* Contrôle du contrat, lu sur la blockchain. Sans réponse, pas d'achat. */
@@ -81,19 +82,43 @@ async function check(L){
  for(const u of RPC){const ac=new AbortController,x=setTimeout(()=>ac.abort(),6e3);try{const q=await fetch(u,{method:"POST",signal:ac.signal,headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getMultipleAccounts",params:[L,{encoding:"jsonParsed"}]})}),v=(await q.json()).result.value;if(v.length!==L.length)throw 0;
   L.forEach((a,i)=>{const d=v[i]?.data?.parsed,o=d?.info,e=(o?.extensions||[]).map(y=>y.extension);SEC.set(a,[d?.type!=="mint"?"Contrat illisible":o.mintAuthority?"Le créateur peut créer des tokens":o.freezeAuthority?"Le créateur peut bloquer tes tokens":e.some(y=>["transferHook","permanentDelegate","transferFeeConfig","nonTransferable","defaultAccountState","pausableConfig"].includes(y))?"Contrat à clause piège":true,Date.now()+10*MIN])});return}catch{}finally{clearTimeout(x)}}
  for(const a of L)SEC.set(a,["Contrat non vérifiable pour l'instant",Date.now()+MIN/2])}
+/* Flux direct : chaque échange PumpSwap lu dans les journaux de la blockchain, sans attendre un site de cours */
+const AMM="pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",EV=[["Program data: Z/RSHyz1d3",1],["Program data: Pi83CqUD3C",0]],ST=new Map,RES=new Map;let ws=null,wsAt=0,wsTry=0,dirty=false,sol=0,resB=false;const FX={n:0,bytes:0,rate:0,lag:0,msg:0,k:0};
+const B58="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz",b58=b=>{let x=0n,o="";for(const c of b)x=x*256n+BigInt(c);while(x>0n){o=B58[Number(x%58n)]+o;x/=58n}for(const c of b){if(c)break;o="1"+o}return o};
+const u64=(d,o)=>{let x=0;for(let i=7;i>=0;i--)x=x*256+d.charCodeAt(o+i);return x};
+function trade(b64,buy){let d;try{d=atob(b64)}catch{return}if(d.length<152)return;const now=Date.now(),key=d.slice(120,152),b=u64(d,48),q=u64(d,56);if(!b||!q)return;
+ let x=ST.get(key);if(!x)ST.set(key,x={id:"",t0:now,w:[]});const k=Math.floor(now/1e4),w=x.w;let c=w[w.length-1];if(!c||c.k!==k){w.push(c={k,q:0,b:0,n:[0,0],r:q/b});while(w[0].k<k-30)w.shift()}
+ c.n[buy]++;c.q+=u64(d,64);c.b+=u64(d,16);x.b=b;x.q=q;x.at=now;FX.n++;FX.k++;FX.lag=FX.lag*.98+Math.max(0,now-u64(d,8)*1000-500)*.02;dirty=true}
+function wsOpen(){if(ws||!G.all||document.hidden||Date.now()<wsAt)return;const w=ws=new WebSocket("wss://solana-rpc.publicnode.com");FX.msg=Date.now();FX.lag=0;ST.clear();byId.clear();
+ w.onopen=()=>w.send(JSON.stringify({jsonrpc:"2.0",id:1,method:"logsSubscribe",params:[{mentions:[AMM]},{commitment:"processed"}]}));
+ w.onmessage=({data:m})=>{if(w!==ws)return;FX.msg=Date.now();FX.bytes+=m.length;if(!m.includes('"err":null'))return;wsTry=0;for(const[p,buy]of EV)for(let i=m.indexOf(p);i>=0;i=m.indexOf(p,i+20))trade(m.substr(i+14,204),buy)};
+ w.onclose=()=>{if(w===ws)wsStop(1)}}
+function wsStop(retry){const w=ws;ws=null;ST.clear();FX.rate=0;if(w)w.close();wsAt=retry?Date.now()+Math.min(3e4,1e3*2**wsTry++):0}
+/* Relie un pool du flux à la fiche du token : décimales, prix en dollars et sens de la paire */
+function link(t,x){const L=t.nat;if(!L||!(L.p>0)||!(L.lq>0))return;const e=L.sol?1e9:1e6,far=v=>Math.abs(Math.log10(v/e/L.lq)),inv=far(x.q)>.3&&far(x.b)<.3;if(!inv&&far(x.q)>.3)return;
+ const R=inv?x.b/x.q:x.q/x.b,g=Math.log10(L.p/R),i=Math.round(g);if(Math.abs(g-i)>.15&&!x.f)return;if(Math.abs(g-i)<=.15)x.f=10**i;x.inv=inv;x.u=L.u;x.e=e}
+function live(t,x,now){if(!x.f||now-x.at>3e5||FX.lag>4e3)return;t.p=(x.inv?x.b/x.q:x.q/x.b)*x.f*x.u;t.liq=2*(x.inv?x.b:x.q)/x.e*x.u;if(now-x.t0<3e5)return;
+ let v=0,b=0,s=0;for(const c of x.w)if(c.k>=Math.floor(now/1e4)-30){v+=x.inv?c.b:c.q;b+=c.n[x.inv?0:1];s+=c.n[x.inv?1:0]}
+ t.v5=v/x.e*x.u;t.b5=b;t.s5=s;if(x.w[0]){const r0=x.w[0].r;t.c5=((x.inv?r0*x.b/x.q:x.q/x.b/r0)-1)*100}}
+const byId=new Map;
+async function hot(){if(resB||!ws)return;const k=Math.floor(Date.now()/1e4)-6,L=[];for(const[key,x]of ST){if(Date.now()-x.at>33e4){ST.delete(key);byId.delete(x.id);continue}let n=0;for(const c of x.w)if(c.k>=k)n+=c.n[0]+c.n[1];x.n=n;if(!x.id){x.id=b58(Uint8Array.from(key,c=>c.charCodeAt()));byId.set(x.id,x)}if(n>=5&&(!sol||Math.max(x.q,x.b)/1e9*sol*2>=15e3))L.push(x)}
+ L.sort((a,b)=>b.n-a.n);const add=L.map(x=>RES.get(x.id)).filter(Boolean);for(const a of add)LOW.delete(a);uni=[...new Set([...add,...uni])].filter(okA).slice(0,240);
+ const Q=L.filter(x=>!RES.has(x.id)).slice(0,60);if(!Q.length)return;resB=true;
+ try{for(let i=0;i<Q.length;i+=30){const P=Q.slice(i,i+30),v=await get("/latest/dex/pairs/solana/"+P.map(x=>x.id).join(","));for(const x of P)RES.set(x.id,"");for(const y of v?.pairs||[])if(okA(y.baseToken?.address)){RES.set(y.pairAddress,y.baseToken.address);uni.unshift(y.baseToken.address)}}}catch{}finally{resB=false}if(RES.size>6e3)RES.clear()}
 let uni=[],ut=0,busy=false,fails=0,next=0,np=0,ub=false;
 const LOW=new Map,WSOL="So11111111111111111111111111111111111111112",okA=a=>/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)&&a!==WSOL&&!(LOW.get(a)>Date.now());
 /* Recherche par plateforme pour les tokens liquides, listes DexScreener pour les nouveaux */
-async function discover(){if(ub||Date.now()-ut<2e4)return;ub=true;try{const L=await Promise.allSettled([..."pumpswap raydium meteora orca".split(" ").map(q=>get("/latest/dex/search?q="+q)),...["/token-boosts/top/v1","/token-boosts/latest/v1","/token-profiles/recent-updates/v1","/ads/latest/v1"].map(get)]),f=L.filter(x=>x.status==="fulfilled").flatMap(({value:v})=>Array.isArray(v)?v.filter(x=>x.chainId==="solana").map(x=>x.tokenAddress):(v?.pairs||[]).filter(x=>x.chainId==="solana"&&x.liquidity?.usd>=15e3).map(x=>x.baseToken?.address));uni=[...new Set([...f,...uni])].filter(okA).slice(0,120);ut=Date.now()-(f.length?0:15e3)}finally{ub=false}}
+async function discover(){if(ub||Date.now()-ut<2e4)return;ub=true;try{const L=await Promise.allSettled([..."pumpswap raydium meteora orca".split(" ").map(q=>get("/latest/dex/search?q="+q)),...["/token-boosts/top/v1","/token-boosts/latest/v1","/token-profiles/recent-updates/v1","/ads/latest/v1"].map(get)]),f=L.filter(x=>x.status==="fulfilled").flatMap(({value:v})=>Array.isArray(v)?v.filter(x=>x.chainId==="solana").map(x=>x.tokenAddress):(v?.pairs||[]).filter(x=>x.chainId==="solana"&&x.liquidity?.usd>=15e3).map(x=>x.baseToken?.address));uni=[...new Set([...f,...uni])].filter(okA).slice(0,G.all?240:120);ut=Date.now()-(f.length?0:15e3)}finally{ub=false}}
 async function pull(){if(busy||Date.now()<next)return;busy=true;const t0=Date.now();try{
  const d=discover();if(!uni.length)await d;if(!uni.length)throw Error("vide");
- const ids=[...new Set([...G.live.pos,...G.sh.live.flatMap(B=>B.pos)].map(p=>p.a).concat(uni))].slice(0,180),out=new Map,lots=[];for(let i=0;i<ids.length;i+=30)lots.push(ids.slice(i,i+30));
+ const ids=[...new Set([...G.live.pos,...G.sh.live.flatMap(B=>B.pos)].map(p=>p.a).concat(uni))].slice(0,300),out=new Map,lots=[];for(let i=0;i<ids.length;i+=30)lots.push(ids.slice(i,i+30));
  const R=await Promise.allSettled(lots.map(l=>get("/tokens/v1/solana/"+l.join(","))));if(R.every(x=>x.status==="rejected"))throw R[0].reason;
  /* Lot en échec : le token n'a pas disparu, on n'a juste pas de nouvelle */
  R.forEach((x,i)=>{if(x.status==="rejected")for(const B of[G.live,...G.sh.live])for(const p of B.pos)if(lots[i].includes(p.a))p.seen=Date.now()});
- for(const x of R.flatMap(x=>x.status==="fulfilled"&&Array.isArray(x.value)?x.value:[])){const a=x.baseToken?.address,p=+x.priceUsd,liq=+x.liquidity?.usd||0;if(!ids.includes(a)||!(p>0)||out.get(a)?.liq>=liq)continue;const q=x.txns||{},v=x.volume||{};out.set(a,{a,s:String(x.baseToken.symbol).slice(0,12),name:String(x.baseToken.name).slice(0,40),p,v5:+v.m5||0,v1:+v.h1||0,b5:+q.m5?.buys||0,s5:+q.m5?.sells||0,n1:(+q.h1?.buys||0)+(+q.h1?.sells||0),c5:+x.priceChange?.m5||0,liq,born:+x.pairCreatedAt||Date.now(),url:/^https:\/\/dexscreener\.com\//.test(x.url)?x.url:""})}
+ for(const x of R.flatMap(x=>x.status==="fulfilled"&&Array.isArray(x.value)?x.value:[])){const a=x.baseToken?.address,p=+x.priceUsd,liq=+x.liquidity?.usd||0;if(!ids.includes(a)||!(p>0)||out.get(a)?.liq>=liq)continue;const q=x.txns||{},v=x.volume||{},pn=+x.priceNative,isS=x.quoteToken?.address===WSOL;if(isS&&pn>0)sol=p/pn;out.set(a,{a,pair:x.pairAddress,nat:isS||x.quoteToken?.symbol==="USDC"?{p:pn,u:p/pn,lq:+x.liquidity?.quote,sol:isS}:null,s:String(x.baseToken.symbol).slice(0,12),name:String(x.baseToken.name).slice(0,40),p,v5:+v.m5||0,v1:+v.h1||0,b5:+q.m5?.buys||0,s5:+q.m5?.sells||0,n1:(+q.h1?.buys||0)+(+q.h1?.sells||0),c5:+x.priceChange?.m5||0,liq,born:+x.pairCreatedAt||Date.now(),url:/^https:\/\/dexscreener\.com\//.test(x.url)?x.url:""})}
  secure([...out.values()].filter(t=>t.liq>=15e3).sort((a,b)=>score(b).v-score(a).v).map(t=>t.a));for(const t of out.values())t.sec=SEC.get(t.a)?.[0]??"Contrat à vérifier";
  const hold=new Set([G.live,...G.sh.live].flatMap(B=>B.pos.map(p=>p.a)));for(const t of out.values())if(t.liq<Math.min(15,G.cfg.liq)*1e3&&!hold.has(t.a)){LOW.set(t.a,Date.now()+10*MIN);out.delete(t.a)}uni=uni.filter(okA);
+ for(const t of out.values()){if(G.all&&t.v5<1e3&&!hold.has(t.a)&&!(byId.get(t.pair)?.n>=5)){LOW.set(t.a,Date.now()+3*MIN);out.delete(t.a);continue}const x=byId.get(t.pair);if(x){link(t,x);live(t,x,Date.now())}}uni=uni.filter(okA);
  M.live=out;for(const[a,t]of out){(H.live[a]||=[]).push(t.p);if(H.live[a].length>600)H.live[a].shift()}
  err="";last=Date.now();tick("live",out,last,new Date().toDateString());fails=0;next=t0+2900;if(np++%5===0)save()}
  catch(e){fails++;next=Date.now()+Math.min(3e4,3e3*2**fails);err="Cours réels inaccessibles ici. Vérifie ta connexion.";}
@@ -106,7 +131,8 @@ function draw(){if(Date.now()-down<700)return;const c=act(),wait=G.auto&&G.ch[G.
  if(tab==="bot"){html("lab","Vrais cours Solana, argent fictif");html("eq",usd(E));$("pl").className=cl(E-CAP);html("pl",`${su(E-CAP)} (${pc(E/CAP-1)}) depuis le départ`);
   const w=$("curve").clientWidth,v=B.eq.map(x=>x[1]);$("curve").setAttribute("viewBox",`0 0 ${w} 150`);html("curve",v.length>1?line(v,w,150,"var(--hot)"):`<text x="0" y="80">La courbe apparaîtra ici.</text>`);
   html("run",B.on?"Arrêter le bot":"Lancer le bot");$("run").className="go"+(B.on?" on":"");
-  html("stat",G.src==="live"&&err?err:G.src==="live"&&!last?"Connexion aux cours réels…":(B.on?B.pause>now?`Achats en pause jusqu'à ${hm(B.pause)} après trois pertes de suite`:wait?`Observation de ${m.size} tokens. Aucune stratégie n'a encore fait ses preuves, donc le bot ne mise rien`:`${G.auto?V[G.ch[G.src]].n+`, mise ${n(c.size,1)} %. `:""}Le bot surveille ${m.size} tokens`:"Bot arrêté. Il n'achète et ne vend rien")+(G.src==="live"?`. Relevé toutes les 3 secondes, dernier à ${new Date(last).toLocaleTimeString("fr-FR")}.`:"."));
+  html("stat",G.src==="live"&&err?err:G.src==="live"&&!last?"Connexion aux cours réels…":(B.on?B.pause>now?`Achats en pause jusqu'à ${hm(B.pause)} après trois pertes de suite`:wait?`Observation de ${m.size} tokens. Aucune stratégie n'a encore fait ses preuves, donc le bot ne mise rien`:`${G.auto?V[G.ch[G.src]].n+`, mise ${n(c.size,1)} %. `:""}Le bot surveille ${m.size} tokens`:"Bot arrêté. Il n'achète et ne vend rien")+(G.src==="live"?`. Dernier relevé à ${new Date(last).toLocaleTimeString("fr-FR")}.`:"."));
+  $("full").setAttribute("aria-checked",G.all);$("fo").className="sc"+(G.all?" hit":"");html("fo",G.all?"Oui":"Non");html("fx",!G.all?"Lit chaque échange PumpSwap sur la blockchain. Très gourmand en données : à activer en Wi-Fi.":!ws||!FX.n?"Connexion à la blockchain…":`${n(ST.size,0)} coins vus, ${n(FX.rate,0)} échanges par seconde, retard ${n(FX.lag/1e3,1)} s${FX.lag>4e3?" (connexion trop lente, cours DexScreener utilisés)":""}, ${n(FX.bytes/1e6,0)} Mo reçus`);
   html("pos",B.pos.map(p=>{const v=val(p,m)+(p.got||0),g=v-p.cost;return`<div class="row"><span><b>${esc(p.s)}</b><small>${usd(p.cost)} misés, ${Math.round((now-p.t)/MIN)} min, pic ${pc(p.hi/p.p0-1)}</small></span><span class="r"><b>${usd(v)}</b><small class="${cl(g)}">${su(g)} (${pc(g/p.cost)})</small></span><button class="out" data-s="${esc(p.a)}">Vendre</button></div>`}).join("")||'<p class="mut">Aucune position ouverte.</p>');$("all").hidden=!B.pos.length;
   html("log",B.log.slice(0,15).map(([t,x])=>`<div class="row"><span>${esc(x)}</span><small class="r">${hm(t)}</small></div>`).join("")||'<p class="mut">Rien pour le moment.</p>')}
  if(tab==="radar"){const L=[...m.values()].map(t=>({t,s:score(t)})).sort((a,b)=>b.s.v-a.s.v),w=$("map").clientWidth,X=a=>30+cap(Math.log2(Math.max(.25,a)/.25)/5)*(w-46),Y=b=>20+(1-cap((b-.2)/.7))*240;
@@ -131,11 +157,13 @@ $("run").onclick=()=>{const B=G[G.src];B.on=!B.on;B.pause=0;if(B.on)B.d0=equity(
 const sell=f=>{const B=G[G.src];for(const p of B.pos.filter(f))close(B,p,M[G.src],now(),"Vendu à la main");redraw()};
 $("pos").onclick=e=>{const a=e.target.dataset.s;if(a)sell(p=>p.a===a)};$("all").onclick=()=>sell(()=>true);
 $("toks").onclick=e=>{const b=e.target.closest("[data-a]");if(b){sel=b.dataset.a;redraw();scrollTo(0,0)}};
-$("auto").onclick=()=>{G.auto=!G.auto;redraw()};
+$("full").onclick=()=>{G.all=!G.all;G.all?wsOpen():wsStop();redraw()};$("auto").onclick=()=>{G.auto=!G.auto;redraw()};
 let arm=0;$("reset").onclick=()=>{if(Date.now()-arm>4e3){arm=Date.now();$("reset").textContent="Toucher encore pour effacer trades et Labo";setTimeout(()=>$("reset").textContent="Remettre à zéro",4e3);return}arm=0;G[G.src]=book();G.sh[G.src]=lab();G.ch[G.src]=-1;$("reset").textContent="Remettre à zéro";redraw()};
 sets();draw();pull();
-setInterval(()=>{if(!document.hidden)pull()},250);
-document.addEventListener("visibilitychange",()=>{if(document.hidden)save();else next=0});
+let dr=0,c4=0;setInterval(()=>{if(document.hidden)return;pull();const n=Date.now();if(G.all&&!ws)wsOpen();if(ws&&(n-FX.msg>12e3||FX.lag>15e3))wsStop(1);
+ if(ws&&dirty&&M.live.size&&!err){dirty=false;for(const t of M.live.values()){const x=byId.get(t.pair);if(x&&x.f)live(t,x,n)}last=n;tick("live",M.live,n,new Date().toDateString());if(n-dr>900){dr=n;draw()}}
+ if(++c4%8===0){FX.rate=FX.k/2;FX.k=0;hot()}},250);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){save();wsStop()}else next=0});
 addEventListener("pagehide",save);
 
 }</script></body></html>
