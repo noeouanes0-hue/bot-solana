@@ -7,7 +7,7 @@ export const TYPES = {
   url: 'Lien', company: 'Entreprise', sol: 'Wallet Solana', soltx: 'Transaction Solana', eth: 'Adresse Ethereum',
   btc: 'Adresse Bitcoin', geo: 'Coordonnées', asn: 'Réseau (ASN)', vin: 'Châssis (VIN)', iban: 'IBAN', imei: 'IMEI',
   mac: 'Adresse MAC', hash: 'Empreinte de fichier', cve: 'Faille (CVE)', doi: 'DOI', isbn: 'ISBN', orcid: 'ORCID',
-  snowflake: 'ID Discord / X', plate: 'Plaque française',
+  snowflake: 'ID Discord / X', plate: 'Plaque française', address: 'Adresse',
 };
 
 export function luhn(d) {
@@ -133,6 +133,7 @@ export function detect(input) {
   if (/^[\dX\- ]+$/i.test(s) && isbnOk(up)) add('isbn', up);
   if (!/\s/.test(s) && isDomain(toASCII(s))) add('domain', toASCII(s).toLowerCase());
   if (/^[\p{L}\p{N}_.\-]{2,40}$/u.test(s)) add('username');
+  if (/(^|\s)(rue|avenue|av\.?|boulevard|bd|place|chemin|route|impasse|allée|allee|quai|cours|square)\s/i.test(s) && /\d/.test(s)) add('address');
   if (/\p{L}/u.test(s)) { add('name'); add('company'); }
   return out;
 }
@@ -190,4 +191,74 @@ export function urlInfo(raw) {
   r.trackers = [...u.searchParams.keys()].filter(k => /^(utm_|fbclid|gclid|igsh|igshid|si$|_t$|_r$|msclkid|ttclid|mc_eid|ref$|share_)/i.test(k));
   if (r.trackers.length) { const c = new URL(raw); r.trackers.forEach(k => c.searchParams.delete(k)); r.clean = c.href; }
   return r;
+}
+
+// ---------- Signes de lien piégé ----------
+const BRANDS = { paypal: 'paypal.com', amazon: 'amazon.fr', apple: 'apple.com', icloud: 'icloud.com', netflix: 'netflix.com', google: 'google.com', microsoft: 'microsoft.com', facebook: 'facebook.com', instagram: 'instagram.com', whatsapp: 'whatsapp.com', ameli: 'ameli.fr', impots: 'impots.gouv.fr', laposte: 'laposte.fr', chronopost: 'chronopost.fr', colissimo: 'laposte.fr', mondialrelay: 'mondialrelay.fr', vinted: 'vinted.fr', leboncoin: 'leboncoin.fr', orange: 'orange.fr', boursorama: 'boursorama.com', boursobank: 'boursobank.com', revolut: 'revolut.com', binance: 'binance.com', coinbase: 'coinbase.com', phantom: 'phantom.com', solflare: 'solflare.com', metamask: 'metamask.io', ledger: 'ledger.com', jupiter: 'jup.ag', raydium: 'raydium.io', steam: 'steampowered.com', discord: 'discord.com', telegram: 'telegram.org', antai: 'antai.gouv.fr' };
+const SHORT = /^(bit\.ly|t\.co|tinyurl\.com|goo\.gl|is\.gd|cutt\.ly|rb\.gy|shorturl\.at|ow\.ly|t\.ly|tiny\.cc|urlz\.fr|rebrand\.ly|s\.id)$/;
+const plain = s => s.replace(/0/g, 'o').replace(/[1!]/g, 'l').replace(/3/g, 'e').replace(/5/g, 's').replace(/rn/g, 'm').replace(/vv/g, 'w');
+export function suspicious(input) {
+  const out = [], isUrl = /^https?:/i.test(input), u = new URL(isUrl ? input : 'https://' + input), h = u.hostname.replace(/^www\./, ''), p = h.split('.');
+  if (isUrl && u.protocol === 'http:') out.push('Lien non chiffré (http)');
+  if (u.username) out.push('Le lien contient un « @ » qui masque la vraie destination');
+  if (isIPv4(h)) { out.push('Le lien pointe vers une adresse IP au lieu d’un nom de site'); return out; }
+  if (/xn--/.test(h)) out.push('Caractères spéciaux dans le nom, qui peuvent imiter un autre site');
+  if (SHORT.test(h)) out.push('Lien raccourci : la vraie destination est cachée');
+  if (/\.(apk|exe|scr|msi|dmg|bat|js|vbs|iso|mobileconfig)$/i.test(u.pathname)) out.push('Le lien télécharge un programme ou un profil');
+  const words = h.split(/[.-]/), sld = p.at(-2) || '';
+  for (const [b, site] of Object.entries(BRANDS)) {
+    const brandSld = site.split('.').at(-2);
+    if (h === site || h.endsWith('.' + site) || sld === b || sld === brandSld || (site.endsWith('.gouv.fr') && h.endsWith('.gouv.fr'))) continue;
+    if (words.includes(b)) { out.push(`Utilise le nom « ${b} » sans être sur ${site}`); break; }
+    if (b.length > 5 && words.some(w => w !== b && (plain(w) === plain(b)))) { out.push(`Ressemble à « ${b} » avec des caractères échangés`); break; }
+  }
+  if ((h.match(/-/g) || []).length > 2) out.push('Beaucoup de tirets dans le nom');
+  if (p.length > 5) out.push('Nom de site anormalement long');
+  return out;
+}
+
+// Noms de domaine proches, utiles pour trouver les imitations d'un site
+export function lookalikes(root) {
+  const i = root.indexOf('.'), n = root.slice(0, i), tld = root.slice(i), r = new Set();
+  for (const t of ['.com', '.fr', '.net', '.org', '.co', '.io', '.app', '.shop', '.online', '.site', '.xyz', '.info']) r.add(n + t);
+  for (const [a, b] of [['o', '0'], ['l', '1'], ['i', '1'], ['i', 'l'], ['e', '3'], ['m', 'rn'], ['s', '5'], ['a', '4']]) if (n.includes(a)) r.add(n.replace(a, b) + tld);
+  for (let k = 0; k < Math.min(n.length, 12); k++) { r.add(n.slice(0, k) + n.slice(k + 1) + tld); if (k) r.add(n.slice(0, k - 1) + n[k] + n[k - 1] + n.slice(k + 1) + tld); }
+  for (const x of ['-login', '-secure', '-support', '-fr']) r.add(n + x + tld);
+  r.delete(root);
+  return [...r].filter(isDomain).slice(0, 45);
+}
+
+export function variants(u) {
+  const w = u.toLowerCase().split(/[._-]+|(?<=\D)(?=\d)|(?<=\d)(?=\D)/).filter(Boolean), base = u.toLowerCase().replace(/[\d._-]+$/, ''), r = new Set([base, w.join('')]);
+  if (w.length > 1) for (const s of ['_', '.', '-']) r.add(w.join(s));
+  for (const x of ['_', '1', 'off', 'yt', 'tv']) r.add(base + x);
+  r.delete(u); r.delete(u.toLowerCase());
+  return [...r].filter(x => /^[\w.\-]{3,40}$/.test(x)).slice(0, 8);
+}
+
+// Indices reliant des comptes trouvés sous le même pseudo. accounts : [{site, url, rows}]
+export function crossCheck(accounts, username) {
+  const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const bare = s => norm(s).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  const A = accounts.map(a => {
+    const get = re => a.rows.filter(r => re.test(r[0])).flatMap(r => [r[1]].flat()).filter(Boolean).map(String);
+    return { site: a.site, self: a.url && bare(a.url), name: get(/^Nom$/).map(norm).filter(n => n !== norm(username) && n.length > 4), city: get(/^Ville affichée$/).map(norm), bio: get(/^(Bio|À propos)$/).map(norm).filter(b => b.length > 15),
+      site2: get(/^Site$/).map(bare), all: norm(a.rows.flatMap(r => [r[1]].flat()).join(' ')) };
+  });
+  const group = A.map((_, i) => i), why = new Map(), root = i => group[i] === i ? i : root(group[i]);
+  for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
+    const x = A[i], y = A[j], w = [], same = k => x[k].some(v => y[k].includes(v));
+    if (same('name')) w.push('même nom');
+    if (same('bio')) w.push('même bio');
+    if (same('site2')) w.push('même site web');
+    if ((y.self && x.all.includes(y.self)) || (x.self && y.all.includes(x.self))) w.push('l’un cite l’autre');
+    if (w.length && same('city')) w.push('même ville');
+    if (w.length) { why.set(i + '-' + j, w); group[root(j)] = root(i); }
+  }
+  const out = new Map();
+  for (const [k, w] of why) {
+    const [i, j] = k.split('-').map(Number), g = out.get(root(i)) || { sites: new Set(), why: new Set() };
+    [i, j].sort((x, y) => x - y).forEach(n => g.sites.add(n)); w.forEach(x => g.why.add(x)); out.set(root(i), g);
+  }
+  return [...out.values()].map(g => [[...g.sites].sort((x, y) => x - y).map(n => A[n].site).join(', '), [...g.why].join(', ')]);
 }

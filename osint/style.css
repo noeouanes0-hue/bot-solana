@@ -42,6 +42,10 @@ dt{color:var(--mute);font-size:14px}dd{margin:1px 0 0;white-space:pre-line}
 .trail{list-style:none;margin:0;padding:0}.trail li{border-left:3px solid var(--mark);margin:0 0 6px calc(var(--d)*16px);background:var(--card);border-radius:0 12px 12px 0;display:flex}
 .trail a{flex:1;min-width:0;padding:10px 14px;color:inherit;text-decoration:none}.trail small{display:block;color:var(--mute);font-size:14px}
 .trail button{width:48px;text-align:center;color:var(--mute);font-size:22px}
+.dig{margin:0 0 14px}
+.alert{background:var(--mark);color:var(--mark-ink);border-radius:14px;padding:14px 16px;margin-bottom:12px}.alert ul{margin:6px 0 0;padding-left:20px}.alert li{margin:4px 0}
+.map{overflow:auto;margin:0 -16px;padding:4px 16px 16px;-webkit-overflow-scrolling:touch}.map svg{display:block}
+.map rect{fill:var(--card);stroke:var(--mute)}.map a:active rect{fill:var(--line)}.map text{fill:var(--ink);font-size:15px}.map .ty{fill:var(--mute);font-size:12px}.map .edge{fill:none;stroke:var(--mark);stroke-width:3}
 nav{position:fixed;inset:auto 0 0;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(env(safe-area-inset-bottom) + 4px)}
 nav a{flex:0 1 200px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:48px;font-size:12px;color:var(--mute);text-decoration:none}
 nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.900;stroke-linejoin:round;stroke-linecap:round}
