@@ -55,6 +55,7 @@ function tick(src,m,now,day){for(const t of m.values())t.sc=score(t);let ch=0;G.
 const book=()=>({cash:CAP,pos:[],tr:[],log:[],eq:[],cool:{},sig:{},pause:0,on:false,day:"",d0:CAP});
 let G={src:"live",cfg:{...PRE.p},live:book(),auto:true,sh:{live:lab()},ch:{live:-1},all:false,cw:[],cat:0,top:{}},tab="bot",lt="sig",sel=null,err="",last=0;
 try{const x=JSON.parse(localStorage.getItem("solbot-1"));if(x)G={...G,...x,cfg:{...PRE.n,...x.cfg},src:"live"};delete G.demo;delete G.mk;delete G.sh.demo;delete G.ch.demo}catch{}
+if(!G.v10){G.v10=1;G.cat=1}
 const save=()=>{try{localStorage.setItem("solbot-1",JSON.stringify(G))}catch{}};
 const M={live:new Map},H={live:{}};
 /* Signal : t = {a,s,name,p,v5,v1,b5,s5,n1,c5,liq,born,url} */
@@ -100,7 +101,7 @@ function seeW(w,pool,buy,q,b,now){let o=WL.get(w);if(!o){if(!buy)return;WL.set(w
 const rank=([N,a,b])=>{const m=a/N,e=Math.sqrt(Math.max(0,b/N-m*m)/N);return m-1.64*(e+.15/Math.sqrt(N))};
 /* Scan sur l'iPhone : rejoue l'historique de quelques wallets, comme si on les avait copiés */
 const SM={on:0,i:0,n:0,fail:0},rpc=async(method,params)=>{const c=new AbortController,x=setTimeout(()=>c.abort(),1e4);try{const r=await fetch(RPC[0],{method:"POST",signal:c.signal,headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});return r.ok?(await r.json()).result??null:null}catch{return null}finally{clearTimeout(x)}},
- txs=async(L,f)=>{let miss=0;for(let i=0;i<L.length&&!document.hidden;i+=4)for(const t of await Promise.all(L.slice(i,i+4).map(x=>rpc("getTransaction",[x.signature,{encoding:"json",maxSupportedTransactionVersion:1}])))){if(!t)miss++;for(const l of t?.meta?.logMessages||[])for(const[p,buy]of EV)if(l.startsWith(p)){let d;try{d=atob(l.slice(14,262))}catch{continue}if(d.length<184)continue;const k=buy?1:-1,ba=u64(d,16),qa=u64(d,64),b=u64(d,48)-k*ba,q=u64(d,56)+k*qa;if(b>0&&q>0)f({buy,t:u64(d,8)*1e3,qa,q,r:q/b,pool:b58(bytes(d.slice(120,152))),w:b58(bytes(d.slice(152,184)))})}}return miss};
+ txs=async(L,f)=>{let miss=0;for(let i=0;i<L.length&&!document.hidden;i+=10)for(const t of await Promise.all(L.slice(i,i+10).map(x=>rpc("getTransaction",[x.signature,{encoding:"json",maxSupportedTransactionVersion:1}])))){if(!t)miss++;for(const l of t?.meta?.logMessages||[])for(const[p,buy]of EV)if(l.startsWith(p)){let d;try{d=atob(l.slice(14,262))}catch{continue}if(d.length<184)continue;const k=buy?1:-1,ba=u64(d,16),qa=u64(d,64),b=u64(d,48)-k*ba,q=u64(d,56)+k*qa;if(b>0&&q>0)f({buy,t:u64(d,8)*1e3,qa,q,r:q/b,pool:b58(bytes(d.slice(120,152))),w:b58(bytes(d.slice(152,184)))})}}return miss};
 async function judge(a){const L=(await rpc("getSignaturesForAddress",[a,{limit:200}]))?.filter(x=>!x.err).slice(0,100);if(!L)return null;const E=[];if(await txs(L,e=>e.w===a&&E.push(e))>L.length*.1||document.hidden)return null;
  const P=[...new Set(E.map(e=>e.pool))],price=new Map,bad=new Set;for(let i=0;i<P.length;i+=30)for(const y of(await get("/latest/dex/pairs/solana/"+P.slice(i,i+30).join(",")))?.pairs||[])if(y.quoteToken?.address===WSOL)price.set(y.pairAddress,y.liquidity?.usd>2e3?+y.priceNative:0);else bad.add(y.pairAddress);
  const open=new Map,R=[],n=Date.now();for(const e of E.filter(e=>!bad.has(e.pool)).sort((x,y)=>x.t-y.t)){const o=open.get(e.pool);if(e.buy){if(!o&&e.qa>=5e7&&e.q>=5e10)open.set(e.pool,e)}else if(o){R.push(e.r/o.r*.98-1);open.delete(e.pool)}}
@@ -223,7 +224,7 @@ let dr=0,c4=0;setInterval(()=>{if(document.hidden)return;pull();scan();if(G.cat&
 document.addEventListener("visibilitychange",()=>{if(document.hidden){save();wsStop();wcStop()}else next=0});
 addEventListener("pagehide",save);
 /* Mise à jour automatique : à changer en même temps que version.txt */
-const VER="9";$("ver").textContent="Version "+VER;
+const VER="10";$("ver").textContent="Version "+VER;
 async function fresh(){if(document.hidden)return;try{const q=await fetch("version.txt?"+Date.now(),{cache:"no-store"}),v=(await q.text()).trim();if(!q.ok||!/^\d{1,6}$/.test(v)||+v<=+VER||location.search==="?v="+v)return;save();await fetch(location.pathname,{cache:"reload"}).catch(()=>{});location.replace(location.pathname+"?v="+v)}catch{}}
 fresh();setInterval(fresh,3e5);document.addEventListener("visibilitychange",fresh);
 
