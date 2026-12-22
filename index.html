@@ -32,7 +32,7 @@ a{color:inherit;display:inline-block;padding:10px 0}
 <section id="labo" hidden><h1>Labo</h1><p class="mut" style="margin-top:6px">24 stratégies jouées à blanc sur les mêmes cours. Le trait montre le gain moyen par trade, la barre sa marge d'erreur.</p><p class="note" id="lst"></p><div id="lrows" style="margin-top:12px"></div></section>
 <section id="res" hidden><h1>Résultats</h1><div class="stats" id="st"></div><p class="note" id="verdict"></p><h3>Trades terminés</h3><div id="tr"></div></section>
 <section id="conf" hidden><h1>Réglages</h1><button class="row" id="auto" role="switch"><span><b>Pilote automatique</b><small>Mise uniquement sur une stratégie du Labo qui a fait ses preuves</small></span><span class="sc" id="ao" style="width:58px"></span></button><div id="man"><div class="seg" id="pre"><button data-v="p">Prudent</button><button data-v="n">Normal</button><button data-v="a">Agressif</button></div><div id="sets"></div></div>
-<button class="out wide" id="reset">Remettre à zéro</button><p class="note">Argent fictif uniquement : l'app n'est reliée à aucun portefeuille. Frais et glissement sont estimés et déduits de chaque trade. Le bot ne tourne que lorsque cette page est ouverte à l'écran.</p></section>
+<button class="out wide" id="reset">Remettre à zéro</button><p class="note">Argent fictif uniquement : l'app n'est reliée à aucun portefeuille. Frais et glissement sont estimés et déduits de chaque trade. Le bot ne tourne que lorsque cette page est ouverte à l'écran.</p><p class="mut" id="ver" style="margin-top:12px"></p></section>
 </main><nav><button data-t="bot">Bot</button><button data-t="radar">Radar</button><button data-t="labo">Labo</button><button data-t="res">Trades</button><button data-t="conf">Réglages</button></nav>
 <script>{
 const $=i=>document.getElementById(i),cap=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),MIN=6e4,CAP=1000,FEE=.01;
@@ -165,5 +165,9 @@ let dr=0,c4=0;setInterval(()=>{if(document.hidden)return;pull();const n=Date.now
  if(++c4%8===0){FX.rate=FX.k/2;FX.k=0;hot()}},250);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){save();wsStop()}else next=0});
 addEventListener("pagehide",save);
+/* Mise à jour automatique : à changer en même temps que version.txt */
+const VER="5";$("ver").textContent="Version "+VER;
+async function fresh(){if(document.hidden)return;try{const q=await fetch("version.txt?"+Date.now(),{cache:"no-store"}),v=(await q.text()).trim();if(!q.ok||!/^\d{1,6}$/.test(v)||+v<=+VER||location.search==="?v="+v)return;save();await fetch(location.pathname,{cache:"reload"}).catch(()=>{});location.replace(location.pathname+"?v="+v)}catch{}}
+fresh();setInterval(fresh,3e5);document.addEventListener("visibilitychange",fresh);
 
 }</script></body></html>
