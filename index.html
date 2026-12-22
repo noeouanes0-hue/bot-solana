@@ -86,20 +86,25 @@ const mknew=()=>{const K={t:Date.now(),n:24,tk:[]};for(let i=0;i<24;i++)K.tk.pus
 /* Cours réels : API publique DexScreener */
 const API="https://api.dexscreener.com",get=async u=>{const a=new AbortController,x=setTimeout(()=>a.abort(),9e3);try{const r=await fetch(API+u,{signal:a.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(x)}};
 /* Contrôle du contrat, lu sur la blockchain. Sans réponse, pas d'achat. */
-const SEC=new Map,RPC=["https://solana-rpc.publicnode.com","https://api.mainnet-beta.solana.com"];
-async function secure(ids){const L=ids.filter(a=>!(SEC.get(a)?.[1]>Date.now())).slice(0,100);if(!L.length)return;
+let secB=false;const SEC=new Map,RPC=["https://solana-rpc.publicnode.com","https://api.mainnet-beta.solana.com"];
+async function secure(ids){if(secB)return;const L=ids.filter(a=>!(SEC.get(a)?.[1]>Date.now())).slice(0,100);if(!L.length)return;secB=true;try{await check(L)}finally{secB=false}}
+async function check(L){
  for(const u of RPC){const ac=new AbortController,x=setTimeout(()=>ac.abort(),6e3);try{const q=await fetch(u,{method:"POST",signal:ac.signal,headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getMultipleAccounts",params:[L,{encoding:"jsonParsed"}]})}),v=(await q.json()).result.value;if(v.length!==L.length)throw 0;
   L.forEach((a,i)=>{const d=v[i]?.data?.parsed,o=d?.info,e=(o?.extensions||[]).map(y=>y.extension);SEC.set(a,[d?.type!=="mint"?"Contrat illisible":o.mintAuthority?"Le créateur peut créer des tokens":o.freezeAuthority?"Le créateur peut bloquer tes tokens":e.some(y=>["transferHook","permanentDelegate","transferFeeConfig","nonTransferable","defaultAccountState","pausableConfig"].includes(y))?"Contrat à clause piège":true,Date.now()+10*MIN])});return}catch{}finally{clearTimeout(x)}}
  for(const a of L)SEC.set(a,["Contrat non vérifiable pour l'instant",Date.now()+MIN/2])}
-let uni=[],ut=0,busy=false;
-async function pull(){if(busy)return;busy=true;try{
- if(Date.now()-ut>MIN){const L=await Promise.allSettled(["/token-boosts/top/v1","/token-boosts/latest/v1","/token-profiles/latest/v1"].map(get)),f=L.filter(x=>x.status==="fulfilled").flatMap(x=>Array.isArray(x.value)?x.value:[]).filter(x=>x.chainId==="solana"&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(x.tokenAddress)).map(x=>x.tokenAddress);if(!f.length&&!uni.length)throw Error("vide");uni=[...new Set([...f,...uni])].slice(0,85);ut=Date.now()}
- const ids=[...new Set([...G.live.pos,...G.sh.live.flatMap(B=>B.pos)].map(p=>p.a).concat(uni))].slice(0,150),out=new Map;
- for(let i=0;i<ids.length;i+=30)for(const x of await get("/tokens/v1/solana/"+ids.slice(i,i+30).join(","))){const a=x.baseToken?.address,p=+x.priceUsd,liq=+x.liquidity?.usd||0;if(!ids.includes(a)||!(p>0)||out.get(a)?.liq>=liq)continue;const q=x.txns||{},v=x.volume||{};out.set(a,{a,s:String(x.baseToken.symbol).slice(0,12),name:String(x.baseToken.name).slice(0,40),p,v5:+v.m5||0,v1:+v.h1||0,b5:+q.m5?.buys||0,s5:+q.m5?.sells||0,n1:(+q.h1?.buys||0)+(+q.h1?.sells||0),c5:+x.priceChange?.m5||0,liq,born:+x.pairCreatedAt||Date.now(),url:/^https:\/\/dexscreener\.com\//.test(x.url)?x.url:""})}
- await secure([...out.keys()]);for(const t of out.values())t.sec=SEC.get(t.a)?.[0]??"Contrat à vérifier";
- M.live=out;for(const[a,t]of out){(H.live[a]||=[]).push(t.p);if(H.live[a].length>240)H.live[a].shift()}
- err="";last=Date.now();tick("live",out,last,new Date().toDateString());save()}
- catch(e){err="Cours réels inaccessibles ici. Vérifie ta connexion, ou ouvre l'app dans Safari depuis une adresse web.";}
+let uni=[],ut=0,busy=false,fails=0,next=0,np=0,ub=false;
+async function discover(){if(ub||Date.now()-ut<2e4)return;ub=true;try{const L=await Promise.allSettled(["/token-boosts/top/v1","/token-boosts/latest/v1","/token-profiles/latest/v1"].map(get)),f=L.flatMap(x=>x.status==="fulfilled"&&Array.isArray(x.value)?x.value:[]).filter(x=>x.chainId==="solana"&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(x.tokenAddress)).map(x=>x.tokenAddress);uni=[...new Set([...f,...uni])].slice(0,85);ut=Date.now()-(f.length?0:15e3)}finally{ub=false}}
+async function pull(){if(busy||Date.now()<next)return;busy=true;const t0=Date.now();try{
+ const d=discover();if(!uni.length)await d;if(!uni.length)throw Error("vide");
+ const ids=[...new Set([...G.live.pos,...G.sh.live.flatMap(B=>B.pos)].map(p=>p.a).concat(uni))].slice(0,150),out=new Map,lots=[];for(let i=0;i<ids.length;i+=30)lots.push(ids.slice(i,i+30));
+ const R=await Promise.allSettled(lots.map(l=>get("/tokens/v1/solana/"+l.join(","))));if(R.every(x=>x.status==="rejected"))throw R[0].reason;
+ /* Lot en échec : le token n'a pas disparu, on n'a juste pas de nouvelle */
+ R.forEach((x,i)=>{if(x.status==="rejected")for(const B of[G.live,...G.sh.live])for(const p of B.pos)if(lots[i].includes(p.a))p.seen=Date.now()});
+ for(const x of R.flatMap(x=>x.status==="fulfilled"&&Array.isArray(x.value)?x.value:[])){const a=x.baseToken?.address,p=+x.priceUsd,liq=+x.liquidity?.usd||0;if(!ids.includes(a)||!(p>0)||out.get(a)?.liq>=liq)continue;const q=x.txns||{},v=x.volume||{};out.set(a,{a,s:String(x.baseToken.symbol).slice(0,12),name:String(x.baseToken.name).slice(0,40),p,v5:+v.m5||0,v1:+v.h1||0,b5:+q.m5?.buys||0,s5:+q.m5?.sells||0,n1:(+q.h1?.buys||0)+(+q.h1?.sells||0),c5:+x.priceChange?.m5||0,liq,born:+x.pairCreatedAt||Date.now(),url:/^https:\/\/dexscreener\.com\//.test(x.url)?x.url:""})}
+ secure([...out.keys()]);for(const t of out.values())t.sec=SEC.get(t.a)?.[0]??"Contrat à vérifier";
+ M.live=out;for(const[a,t]of out){(H.live[a]||=[]).push(t.p);if(H.live[a].length>600)H.live[a].shift()}
+ err="";last=Date.now();tick("live",out,last,new Date().toDateString());fails=0;next=t0+2900;if(np++%5===0)save()}
+ catch(e){fails++;next=Date.now()+Math.min(3e4,3e3*2**fails);err="Cours réels inaccessibles ici. Vérifie ta connexion, ou ouvre l'app dans Safari depuis une adresse web.";}
  busy=false;draw()}
 /* Affichage */
 const html=(i,h)=>{const e=$(i);if(e._h!==h)e.innerHTML=e._h=h};let down=0;addEventListener("pointerdown",()=>down=Date.now(),true);addEventListener("click",()=>setTimeout(()=>down=0),true);
@@ -109,7 +114,7 @@ function draw(){if(Date.now()-down<700)return;const c=act(),wait=G.auto&&G.ch[G.
  if(tab==="bot"){html("lab",G.src==="demo"?"Capital fictif, marché inventé, accéléré ×15":"Capital fictif, vrais cours Solana");html("eq",usd(E));$("pl").className=cl(E-CAP);html("pl",`${su(E-CAP)} (${pc(E/CAP-1)}) depuis le départ`);
   const w=$("curve").clientWidth,v=B.eq.map(x=>x[1]);$("curve").setAttribute("viewBox",`0 0 ${w} 150`);html("curve",v.length>1?line(v,w,150,"var(--hot)"):`<text x="0" y="80">La courbe apparaîtra ici.</text>`);
   html("run",B.on?"Arrêter le bot":"Lancer le bot");$("run").className="go"+(B.on?" on":"");
-  html("stat",G.src==="live"&&err?err:G.src==="live"&&!last?"Connexion aux cours réels…":(B.on?B.pause>now?`Achats en pause jusqu'à ${hm(B.pause)} après trois pertes de suite`:wait?`Observation de ${m.size} tokens. Aucune stratégie n'a encore fait ses preuves, donc le bot ne mise rien`:`${G.auto?V[G.ch[G.src]].n+`, mise ${n(c.size,1)} %. `:""}Le bot surveille ${m.size} tokens`:"Bot arrêté. Il n'achète et ne vend rien")+(G.src==="live"?`. Dernière mise à jour ${hm(last)}.`:"."));
+  html("stat",G.src==="live"&&err?err:G.src==="live"&&!last?"Connexion aux cours réels…":(B.on?B.pause>now?`Achats en pause jusqu'à ${hm(B.pause)} après trois pertes de suite`:wait?`Observation de ${m.size} tokens. Aucune stratégie n'a encore fait ses preuves, donc le bot ne mise rien`:`${G.auto?V[G.ch[G.src]].n+`, mise ${n(c.size,1)} %. `:""}Le bot surveille ${m.size} tokens`:"Bot arrêté. Il n'achète et ne vend rien")+(G.src==="live"?`. Relevé toutes les 3 secondes, dernier à ${new Date(last).toLocaleTimeString("fr-FR")}.`:"."));
   html("pos",B.pos.map(p=>{const v=val(p,m)+(p.got||0),g=v-p.cost;return`<div class="row"><span><b>${esc(p.s)}</b><small>${usd(p.cost)} misés, ${Math.round((now-p.t)/MIN)} min, pic ${pc(p.hi/p.p0-1)}</small></span><span class="r"><b>${usd(v)}</b><small class="${cl(g)}">${su(g)} (${pc(g/p.cost)})</small></span><button class="out" data-s="${esc(p.a)}">Vendre</button></div>`}).join("")||'<p class="mut">Aucune position ouverte.</p>');$("all").hidden=!B.pos.length;
   html("log",B.log.slice(0,15).map(([t,x])=>`<div class="row"><span>${esc(x)}</span><small class="r">${hm(t)}</small></div>`).join("")||'<p class="mut">Rien pour le moment.</p>')}
  if(tab==="radar"){const L=[...m.values()].map(t=>({t,s:score(t)})).sort((a,b)=>b.s.v-a.s.v),w=$("map").clientWidth,X=a=>30+cap(Math.log2(Math.max(.25,a)/.25)/5)*(w-46),Y=b=>20+(1-cap((b-.2)/.7))*240;
@@ -129,7 +134,7 @@ const sets=()=>{$("sets").innerHTML=F.map(([f,l,a,b,s,u])=>`<div class="set"><la
 const now=()=>G.src==="demo"?G.mk.t:Date.now(),redraw=()=>{down=0;save();draw()};
 $("sets").addEventListener("input",e=>{const f=e.target.id.slice(2);G.cfg[f]=+e.target.value;$("o-"+f).textContent=G.cfg[f]+F.find(x=>x[0]===f)[5];redraw()});
 $("pre").onclick=e=>{const v=e.target.dataset.v;if(v){G.cfg={...PRE[v]};sets();redraw()}};
-$("src").onclick=e=>{const v=e.target.dataset.v;if(v){G.src=v;sel=null;redraw();if(v==="live")pull()}};
+$("src").onclick=e=>{const v=e.target.dataset.v;if(v){G.src=v;sel=null;redraw();if(v==="live"){next=0;pull()}}};
 document.querySelector("nav").onclick=e=>{if(e.target.dataset.t){tab=e.target.dataset.t;redraw();scrollTo(0,0)}};
 $("run").onclick=()=>{const B=G[G.src];B.on=!B.on;B.pause=0;if(B.on)B.d0=equity(B,M[G.src]);say(B,now(),B.on?"Bot lancé.":"Bot arrêté.");redraw()};
 const sell=f=>{const B=G[G.src];for(const p of B.pos.filter(f))close(B,p,M[G.src],now(),"Vendu à la main");redraw()};
@@ -140,7 +145,9 @@ $("ff").onclick=()=>{if(ff)return;ff=2880;const go=()=>{for(let i=0;i<60&&ff;i++
 let arm=0;$("reset").onclick=()=>{if(Date.now()-arm>4e3){arm=Date.now();$("reset").textContent="Toucher encore pour effacer trades et Labo";setTimeout(()=>$("reset").textContent="Remettre à zéro",4e3);return}arm=0;G[G.src]=book();G.sh[G.src]=lab();G.ch[G.src]=-1;$("reset").textContent="Remettre à zéro";redraw()};
 const dstep=()=>{mstep(G.mk);tick("demo",M.demo,G.mk.t,String(Math.floor(G.mk.t/864e5)))};
 if(!G.mk)G.mk=mknew();dstep();sets();draw();if(G.src==="live")pull();let c=0;
-setInterval(()=>{if(document.hidden)return;c++;if(G.src==="demo"){if(ff)return;dstep();if(c%5===0)save();draw()}else if(c%5===0)pull()},2e3);
+setInterval(()=>{if(document.hidden)return;c++;if(G.src==="demo"){if(ff)return;dstep();if(c%5===0)save();draw()}},2e3);
+setInterval(()=>{if(!document.hidden&&G.src==="live")pull()},250);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)save();else next=0});
 addEventListener("pagehide",save);
 
 }</script></body></html>
