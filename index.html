@@ -126,7 +126,7 @@ const stat=B=>{const N=B.r.length,m=N?B.r.reduce((a,b)=>a+b,0)/N:0,v=N>1?B.r.red
 for(const[n,trail,hold]of[["Fusée, sortie large",25,120],["Fusée, sortie moyenne",15,60],["Fusée, sortie courte",8,30]])V.push({...FO,w:0,sm:0,liq:15,hold:120,up:30,dn:70,tp:0,all:0,trail,hold,size:4,max:4,day:10,n});
 for(const[n,o]of[["Fusée, dès 20 % de chance",{up:20}],["Fusée, dès 50 % de chance",{up:50}],["Fusée, ancienne formule",{old:1}],["Fusée, sûr à 60 %",{up:60,dn:40}],["Fusée, sûr à 70 %",{up:70,dn:40}]])V.push({...FO,w:0,sm:0,liq:15,hold:120,up:30,dn:70,trail:25,tp:0,all:0,size:4,max:4,day:10,n,...o});
 for(const g of[10,20])V.push({...FO,w:0,sm:0,liq:15,hold:120,up:0,dn:100,trail:25,tp:0,all:0,g,size:4,max:4,day:10,n:`Cerveau 2, gain prévu ${g} %`});
-V.push({...FO,sm:0,tp:30,size:4,max:4,day:10,n:"Fusée, vend tout à +30 %"},{...FO,w:0,sm:0,liq:15,hold:120,up:30,trail:25,tp:50,size:4,max:4,day:10,n:"Fusée, vend tout à +50 %"},{...FO,sm:1,size:4,max:4,day:10,n:"Fusée, avec petits achats"},{...FO,sm:1,up:101,size:4,max:4,day:10,n:"Petits achats seuls"},{...PRE.f,nv:0,rq:0,sl:15,tp:15,size:4,max:4,day:10,n:"Fusée, version 38"},{...PRE.f,nv:1,rq:0,size:4,max:4,day:10,n:"Fusée, version 40"},{...PRE.f,nv:3,rq:0,size:4,max:4,day:10,n:"Fusée, coins de tous les âges"},{...PRE.f,rq:0,size:4,max:4,day:10,n:"Fusée, sans les coins risqués"},{...PRE.f,size:4,max:4,day:10,n:"Fusée, un seul achat par coin en 4 h"},/* Suit la montée : achat si +15 % en 5 minutes, vente à -5 % du plus haut, à -8 % ou après 20 minutes */{...PRE.f,mo:15,nv:2,rq:0,sl:8,arm:0,trail:5,tp:0,hold:20,size:4,max:4,day:10,n:"Suit la montée, vend au premier recul"});
+V.push({...FO,sm:0,tp:30,size:4,max:4,day:10,n:"Fusée, vend tout à +30 %"},{...FO,w:0,sm:0,liq:15,hold:120,up:30,trail:25,tp:50,size:4,max:4,day:10,n:"Fusée, vend tout à +50 %"},{...FO,sm:1,size:4,max:4,day:10,n:"Fusée, avec petits achats"},{...FO,sm:1,up:101,size:4,max:4,day:10,n:"Petits achats seuls"},{...PRE.f,nv:0,rq:0,sl:15,tp:15,size:4,max:4,day:10,n:"Fusée, version 38"},{...PRE.f,nv:1,rq:0,size:4,max:4,day:10,n:"Fusée, version 40"},{...PRE.f,nv:3,rq:0,size:4,max:4,day:10,n:"Fusée, coins de tous les âges"},{...PRE.f,rq:0,size:4,max:4,day:10,n:"Fusée, sans les coins risqués"},{...PRE.f,size:4,max:4,day:10,n:"Fusée, un seul achat par coin en 4 h"},/* Suit la montée : achat si +5 % en 5 minutes, vente à -5 % du plus haut, à -8 % ou après 20 minutes */{...PRE.f,mo:5,nv:2,rq:0,sl:8,arm:0,trail:5,tp:0,hold:20,size:4,max:4,day:10,n:"Suit la montée, vend au premier recul"});
 const wOf=i=>typeof i==="string"?G.cw.find(w=>"w:"+w.a===i):null,bookOf=i=>wOf(i)?.B||G.sh.live[i],nameOf=i=>V[i]?V[i].n:"Copie de "+short(String(i).slice(2)),short=a=>a.slice(0,4)+"…"+a.slice(-4),books=()=>[G.live,...G.sh.live,...G.cw.map(w=>w.B)];
 const act=()=>{const i=G.ch[G.src];if(!G.auto||i===-1)return G.cfg;const q=stat(bookOf(i));return{...(V[i]||{...PRE.p,score:101}),size:cap(25*Math.max(q.lo,q.m/3)/(q.v||1),1,8)}};
 function elect(src){const K=[...G.sh[src].map((_,i)=>i),...G.cw.filter(w=>!(w.rug>=2)).map(w=>"w:"+w.a)],i=G.ch[src];if(i!==-1&&bookOf(i)&&stat(bookOf(i)).keep>0)return;let b=-1,hi=0;for(const j of K){const q=stat(bookOf(j));if(q.N>=NEED&&q.lo>hi){hi=q.lo;b=j}}if(b!==i){G.ch[src]=b;say(G[src],Date.now(),b===-1?"Stratégie retirée : elle ne gagne plus assez. Retour à l'observation.":`Stratégie retenue : ${nameOf(b)}.`)}}
@@ -138,6 +138,7 @@ while(G.sh.live.length<V.length)G.sh.live.push(lab()[0]);G.t1||=Date.now();/* Le
 if(!G.v35){G.v35=1;if(G.cfg.fast&&G.cfg.w){G.cfg={...PRE.f};G.live.pause=0;G.t1=Date.now();G.rt=0}}
 /* Une fois : coupe les deux options les plus gourmandes, dont Fusée n'a pas besoin */if(!G.v36){G.v36=1;if(G.cfg.nb){G.all=false;G.cat=0}}
 if(!G.v39){G.v39=1;if(G.cfg.nb&&!G.cfg.nv){G.cfg={...PRE.f};G.t1=Date.now();G.rt=0}}
+if(!G.v48){G.v48=1;if(G.sh.live[43])G.sh.live[43]=lab()[0]}
 if(!G.v46){G.v46=1;G.live.cool={};if(G.cfg.nv===2){G.t1=Date.now();G.rt=0}}
 if(!G.v45){G.v45=1;const R=G.rb;if(R){R.tr=R.tr.filter(x=>x.m<1&&x.m>-.9);for(const a in R.c){const o=R.c[a],q=[...o.q].sort((a,b)=>a-b)[o.q.length>>1];if([...o.q,o.x,o.e||q].some(v=>v>q*3||v<q/3))delete R.c[a]}}}
 if(!G.v44){G.v44=1;if(G.cfg.nv===2){G.cfg={...PRE.f};G.t1=Date.now();G.rt=0}}
@@ -371,7 +372,7 @@ let dr=0,c4=0,rl=0;setInterval(()=>{if(document.hidden)return;pull();scan();if(G
 document.addEventListener("visibilitychange",()=>{if(document.hidden){save();wsStop();wcStop()}else next=0});
 addEventListener("pagehide",save);
 /* Mise à jour automatique : à changer en même temps que version.txt */
-const VER="47";$("ver").textContent="Version "+VER;
+const VER="48";$("ver").textContent="Version "+VER;
 async function fresh(){if(document.hidden)return;try{const q=await fetch("version.txt?"+Date.now(),{cache:"no-store"}),v=(await q.text()).trim();if(!q.ok||!/^\d{1,6}$/.test(v)||+v<=+VER||location.search==="?v="+v)return;save();await fetch(location.pathname,{cache:"reload"}).catch(()=>{});location.replace(location.pathname+"?v="+v)}catch{}}
 fresh();setInterval(fresh,3e5);document.addEventListener("visibilitychange",fresh);
 
